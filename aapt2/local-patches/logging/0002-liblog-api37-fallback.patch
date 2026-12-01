@@ -1,0 +1,39 @@
+diff --git a/liblog/logger_write.cpp b/liblog/logger_write.cpp
+index 3752fb7..60437f9 100644
+--- a/liblog/logger_write.cpp
++++ b/liblog/logger_write.cpp
+@@ -334,8 +334,34 @@ void __android_log_stderr_logger(const struct __android_log_message* log_message
+   filestream_logger(log_message, stderr);
+ }
+ 
++void __android_log_logd_logger_timestamp_fallback(const struct __android_log_message* log_message);
++
+ void __android_log_logd_logger(const struct __android_log_message* log_message) {
++#if __ANDROID_API__ >= 37
+   __android_log_logd_logger_with_timestamp(log_message, nullptr);
++#else
++  // Standalone build for older platforms: the with-timestamp variant of the
++  // logd logger is only declared (and exported by liblog.so) since API 37.
++  // The plain logd logger is available since API 24.
++  __android_log_logd_logger_timestamp_fallback(log_message);
++#endif
++}
++
++void __android_log_logd_logger_timestamp_fallback(const struct __android_log_message* log_message) {
++  if (log_to_file_if_overridden(log_message)) return;
++
++  int buffer_id = log_message->buffer_id == LOG_ID_DEFAULT ? LOG_ID_MAIN : log_message->buffer_id;
++
++  struct iovec vec[3];
++  vec[0].iov_base =
++      const_cast<unsigned char*>(reinterpret_cast<const unsigned char*>(&log_message->priority));
++  vec[0].iov_len = 1;
++  vec[1].iov_base = const_cast<void*>(static_cast<const void*>(log_message->tag));
++  vec[1].iov_len = strlen(log_message->tag) + 1;
++  vec[2].iov_base = const_cast<void*>(static_cast<const void*>(log_message->message));
++  vec[2].iov_len = strlen(log_message->message) + 1;
++
++  write_to_log(static_cast<log_id_t>(buffer_id), vec, 3, nullptr);
+ }
+ 
+ void __android_log_logd_logger_with_timestamp(const struct __android_log_message* log_message,

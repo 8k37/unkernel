@@ -1,0 +1,124 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 962550d..622181c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -28,9 +28,10 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-attributes -Wno-deprecated-declarat
+ add_compile_definitions(_FILE_OFFSET_BITS=64 _LARGEFILE64_SOURCE)
+ 
+ # Dependencies
+-find_package(BISON REQUIRED)
++# BISON/FLEX are only needed for the aidl tool; aapt2 builds without them.
++find_package(BISON QUIET)
+ find_package(EXPAT REQUIRED)
+-find_package(FLEX REQUIRED)
++find_package(FLEX QUIET)
+ find_package(fmt REQUIRED)
+ find_package(GTest REQUIRED)
+ find_package(Protobuf CONFIG)
+@@ -41,8 +42,18 @@ include_directories(${CMAKE_CURRENT_BINARY_DIR})
+ set(THREADS_PREFER_PTHREAD_FLAG ON)
+ find_package(Threads REQUIRED)
+ 
+-find_package(PkgConfig REQUIRED)
+-pkg_check_modules(libpng REQUIRED IMPORTED_TARGET libpng)
++find_package(PkgConfig QUIET)
++if(PkgConfig_FOUND)
++    pkg_check_modules(libpng REQUIRED IMPORTED_TARGET libpng)
++else()
++    # Fallback for environments without pkg-config (e.g. Windows cross-builds):
++    # use CMake's FindPNG/libpng config and expose it under the same target name.
++    find_package(PNG REQUIRED)
++    if(NOT TARGET PNG::PNG)
++        message(FATAL_ERROR "PNG::PNG target not provided by find_package(PNG)")
++    endif()
++    add_library(PkgConfig::libpng ALIAS PNG::PNG)
++endif()
+ 
+ set(ANDROID_VERSION "android-16.0.0_r4")
+ configure_file(version.h.in build/version.h @ONLY)
+diff --git a/vendor/CMakeLists.txt b/vendor/CMakeLists.txt
+index a1a34a3..8eb1011 100644
+--- a/vendor/CMakeLists.txt
++++ b/vendor/CMakeLists.txt
+@@ -47,7 +47,9 @@ add_subdirectory(zopfli EXCLUDE_FROM_ALL)
+ 
+ include(aapt.cmake)
+ include(aapt2.cmake)
+-include(aidl.cmake)
++if(BISON_FOUND AND FLEX_FOUND)
++    include(aidl.cmake)
++endif()
+ include(libandroidfw.cmake)
+ include(libbase.cmake)
+ include(libcutils.cmake)
+@@ -59,7 +61,6 @@ include(sysprop.cmake)
+ include(zipalign.cmake)
+ 
+ install(TARGETS
+-    aidl
+     aapt
+     aapt2
+     sysprop_cpp
+@@ -67,3 +68,6 @@ install(TARGETS
+     zipalign
+     DESTINATION ${CMAKE_INSTALL_BINDIR}
+ )
++if(BISON_FOUND AND FLEX_FOUND)
++    install(TARGETS aidl DESTINATION ${CMAKE_INSTALL_BINDIR})
++endif()
+diff --git a/vendor/libandroidfw.cmake b/vendor/libandroidfw.cmake
+index 99306c1..93bf6d6 100644
+--- a/vendor/libandroidfw.cmake
++++ b/vendor/libandroidfw.cmake
+@@ -62,6 +62,8 @@ target_include_directories(libandroidfw PUBLIC
+     base/libs/androidfw/include
+     base/libs/androidfw/include_pathutils
+     native/include
++    native/libs/binder/include
++    native/include/binder
+ )
+ 
+ target_link_libraries(libandroidfw PUBLIC
+diff --git a/vendor/libincfs.cmake b/vendor/libincfs.cmake
+index b63a902..149d5ba 100644
+--- a/vendor/libincfs.cmake
++++ b/vendor/libincfs.cmake
+@@ -3,12 +3,14 @@
+ 
+ set(libincfs_SRCS
+     incremental_delivery/incfs/util/map_ptr.cpp
++    incremental_delivery/incfs/util/incfs_stubs.cpp
+ )
+ 
+ add_library(libincfs STATIC ${libincfs_SRCS})
+ 
+ target_include_directories(libincfs PUBLIC
+     incremental_delivery/incfs/util/include
++    incremental_delivery/incfs/include
+ )
+ 
+ target_link_libraries(libincfs PUBLIC
+diff --git a/vendor/liblog.cmake b/vendor/liblog.cmake
+index 9cce45f..8fa70a7 100644
+--- a/vendor/liblog.cmake
++++ b/vendor/liblog.cmake
+@@ -7,6 +7,8 @@ set(liblog_SRCS
+     logging/liblog/logger_name.cpp
+     logging/liblog/logger_read.cpp
+     logging/liblog/logger_write.cpp
++    logging/liblog/logd_writer.cpp
++    logging/liblog/pmsg_writer.cpp
+     logging/liblog/logprint.cpp
+     logging/liblog/properties.cpp
+ )
+diff --git a/vendor/libziparchive.cmake b/vendor/libziparchive.cmake
+index d510e58..808d4ce 100644
+--- a/vendor/libziparchive.cmake
++++ b/vendor/libziparchive.cmake
+@@ -25,5 +25,5 @@ target_include_directories(libziparchive PUBLIC
+ 
+ target_link_libraries(libziparchive PUBLIC
+     libbase
+-    z
++    ZLIB::ZLIB
+ )

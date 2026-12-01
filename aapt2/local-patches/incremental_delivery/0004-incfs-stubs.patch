@@ -1,0 +1,31 @@
+diff --git a/incfs/util/incfs_stubs.cpp b/incfs/util/incfs_stubs.cpp
+new file mode 100644
+index 0000000..ded47d1
+--- /dev/null
++++ b/incfs/util/incfs_stubs.cpp
+@@ -0,0 +1,25 @@
++/*
++ * Standalone-build stubs for the few libincfs entry points referenced by
++ * incfs::map_ptr verification on Android. aapt2 never reads IncFs-backed
++ * files, so "not an IncFs fd" is the correct answer for every fd.
++ *
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++#include <incfs_ndk.h>
++
++bool IncFs_IsIncFsFd(int /*fd*/) {
++    return false;
++}
++
++IncFsErrorCode IncFs_IsFullyLoaded(int /*fd*/) {
++    return 0; // OK
++}
++
++IncFsErrorCode IncFs_IsFullyLoadedByPath(const IncFsControl* /*control*/, const char* /*path*/) {
++    return 0; // OK
++}
++
++IncFsErrorCode IncFs_IsFullyLoadedById(const IncFsControl* /*control*/, IncFsFileId /*fileId*/) {
++    return 0; // OK
++}
